@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Khushi | Creative Portfolio</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore-compat.js"></script>
+    <style>
+        :root {
+            --primary: #a855f7;
+            --bg: #030014;
+            --glass: rgba(15, 15, 35, 0.7);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+
+        body {
+            background: var(--bg);
+            color: #f8fafc;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(circle at 50% -20%, #2e1065 0%, transparent 50%),
+                radial-gradient(circle at 0% 100%, #1e1b4b 0%, transparent 40%);
+            background-attachment: fixed;
+        }
+
+        .glass-panel {
+            background: var(--glass);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* Editor visual feedback */
+        .edit-active [contenteditable="true"] {
+            outline: 2px dashed var(--primary) !important;
+            outline-offset: 4px;
+            background: rgba(168, 85, 247, 0.1) !important;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+
+        .nav-link.active {
+            color: var(--primary);
+            border-bottom: 2px solid var(--primary);
+        }
+
+        #settings-drawer, #leads-drawer {
+            transform: translateX(100%);
+            transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        #settings-drawer.open, #leads-drawer.open {
+            transform: translateX(0);
+        }
+
+        .page-transition {
+            animation: slideUp 0.6s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .lead-card {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 1rem 0;
+        }
+
+        .skill-badge {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .skill-badge:hover {
+            border-color: var(--primary);
+            background: rgba(168, 85, 247, 0.1);
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px -10px rgba(168, 85, 247, 0.4);
+        }
+    </style>
+</head>
+<body class="edit-inactive">
+
+    <!-- Skill Info Modal -->
+    <div id="skill-modal" class="fixed inset-0 bg-black/80 backdrop-blur-md z-[10000] hidden flex items-center justify-center p-6" onclick="closeSkillModal(event)">
+        <div class="glass-panel w-full max-w-lg rounded-[2.5rem] p-10 border-purple-500/30 page-transition" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-start mb-6">
+                <div>
+                    <span id="skill-category" class="text-[10px] font-bold uppercase tracking-[0.2em] text-purple-400">Technology</span>
+                    <h3 id="skill-title" class="text-4xl font-black mt-2">Skill Name</h3>
+                </div>
+                <button onclick="closeSkillModal()" class="w-10 h-10 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-2xl">×</button>
+            </div>
+            <div class="space-y-4">
+                <p id="skill-desc" class="text-slate-300 text-lg leading-relaxed">Detailed info about the skill goes here...</p>
+                <div class="pt-6 border-t border-white/10">
+                    <h4 class="text-xs font-bold uppercase text-slate-500 mb-4">Core Competencies</h4>
+                    <div id="skill-tags" class="flex flex-wrap gap-2"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed top-24 right-6 z-[10000] hidden">
+        <div class="glass-panel px-6 py-4 rounded-2xl border-purple-500/50 flex items-center gap-4 shadow-2xl">
+            <div class="w-10 h-10 bg-purple-500 rounded-xl flex items-center justify-center text-xl">📩</div>
+            <div>
+                <p class="font-bold text-sm">New Recruiter lead!</p>
+                <p class="text-xs text-slate-400">View in Admin Panel</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin PIN Modal -->
+    <div id="pin-modal" class="fixed inset-0 bg-black/90 backdrop-blur-xl z-[9000] hidden flex items-center justify-center p-6">
+        <div class="glass-panel w-full max-w-sm rounded-3xl p-10 text-center">
+            <h3 class="text-2xl font-bold mb-2">Admin Login</h3>
+            <p class="text-slate-400 text-sm mb-8">Enter PIN to edit (Default: 1234)</p>
+            <input type="password" id="pin-field" maxlength="4" placeholder="••••" 
+                   class="w-full text-center tracking-[1em] text-2xl bg-white/5 border border-white/10 rounded-2xl py-4 outline-none focus:border-purple-500 text-white mb-6">
+            <div class="flex flex-col gap-3">
+                <button onclick="validatePIN()" class="w-full bg-purple-600 py-4 rounded-2xl font-bold">Unlock</button>
+                <button onclick="closePINModal()" class="text-slate-500 text-sm">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Bottom Toolbar -->
+    <div id="admin-toolbar" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[4000] hidden">
+        <div class="glass-panel px-6 py-4 rounded-2xl flex items-center gap-6 shadow-2xl border-purple-500/40">
+            <div class="flex items-center gap-2">
+                <div id="sync-dot" class="w-2.5 h-2.5 rounded-full bg-green-500"></div>
+                <span class="text-[10px] font-bold uppercase text-purple-400">Live Editor</span>
+            </div>
+            <button onclick="toggleLeads()" class="relative text-xs font-bold">
+                Recruiter Leads <span id="leads-count" class="bg-red-500 text-[8px] px-1.5 rounded-full hidden">0</span>
+            </button>
+            <button onclick="toggleSettings()" class="text-xs font-bold">Manage Links</button>
+            <button onclick="saveToCloud()" class="bg-purple-600 px-5 py-2 rounded-xl text-xs font-bold">Publish Changes</button>
+            <button onclick="disableAdmin()" class="text-xs text-slate-400">Log Out</button>
+        </div>
+    </div>
+
+    <!-- Drawers -->
+    <div id="settings-drawer" class="fixed top-0 right-0 h-full w-80 glass-panel z-[5000] p-8 overflow-y-auto">
+        <h3 class="text-xl font-bold mb-8">Social Profile Config</h3>
+        <div class="space-y-6">
+            <div>
+                <label class="text-[10px] uppercase text-slate-500 font-bold mb-2 block">Primary Email</label>
+                <input type="text" id="inp-email" class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm" oninput="updateState('profile', 'email', this.value)">
+            </div>
+            <div>
+                <label class="text-[10px] uppercase text-slate-500 font-bold mb-2 block">LinkedIn URL</label>
+                <input type="text" id="inp-linkedin" class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm" oninput="updateState('links', 'linkedin', this.value)">
+            </div>
+            <div>
+                <label class="text-[10px] uppercase text-slate-500 font-bold mb-2 block">GitHub URL</label>
+                <input type="text" id="inp-github" class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm" oninput="updateState('links', 'github', this.value)">
+            </div>
+            <div class="pt-6 border-t border-white/10">
+                <button onclick="addProject()" class="w-full border border-dashed border-purple-500/40 py-4 rounded-xl text-xs font-bold text-purple-400">
+                    + Add New Project Card
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="leads-drawer" class="fixed top-0 right-0 h-full w-96 glass-panel z-[5000] p-8 overflow-y-auto">
+        <div class="flex justify-between items-center mb-10">
+            <h3 class="text-xl font-bold">Recruiter Leads</h3>
+            <button onclick="toggleLeads()" class="text-2xl">×</button>
+        </div>
+        <div id="leads-list" class="space-y-2"></div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="fixed top-0 w-full z-[1000] glass-panel h-20 border-none">
+        <div class="max-w-7xl mx-auto px-6 h-full flex items-center justify-between">
+            <div class="text-2xl font-black cursor-pointer" onclick="navigateTo('home')">
+                <span id="brandName" contenteditable="false">Khushi</span><span class="text-purple-500">.</span>
+            </div>
+            <div class="flex items-center gap-8">
+                <div class="hidden md:flex gap-6 text-sm font-medium text-slate-400">
+                    <button onclick="navigateTo('home')" class="nav-link" data-page="home">Home</button>
+                    <button onclick="navigateTo('about')" class="nav-link" data-page="about">About</button>
+                    <button onclick="navigateTo('projects')" class="nav-link" data-page="projects">Projects</button>
+                    <button onclick="navigateTo('contact')" class="nav-link" data-page="contact">Connect</button>
+                </div>
+                <button onclick="openPINModal()" class="border border-white/10 px-5 py-2 rounded-full text-xs font-bold uppercase tracking-widest hover:bg-white/5 transition-all">
+                    Admin
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main id="app-shell" class="pt-20"></main>
+
+    <script>
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'khushi-local-portfolio';
+        const rawConfig = typeof __firebase_config !== 'undefined' ? __firebase_config : '{}';
+        
+        let isEditMode = false;
+        let leads = [];
+
+        // Expanded Skill Registry
+        const skillRegistry = {
+            'JavaScript': {
+                category: 'Language',
+                desc: 'The backbone of my development workflow. Specialized in ES6+, asynchronous patterns, and high-performance DOM manipulation.',
+                tags: ['ES6', 'Functional Programming', 'Webpack', 'Async/Await']
+            },
+            'React': {
+                category: 'Framework',
+                desc: 'Expertise in building scalable SPAs using Hooks, Context API, and state management libraries. Focus on component reusability.',
+                tags: ['Hooks', 'Context API', 'Redux', 'Next.js']
+            },
+            'Node.js': {
+                category: 'Backend',
+                desc: 'Building robust RESTful APIs and real-time services. Deep knowledge of middleware architecture and event loops.',
+                tags: ['Express', 'Streams', 'JWT', 'Clustering']
+            },
+            'Tailwind CSS': {
+                category: 'Styling',
+                desc: 'Rapid UI development using utility-first principles. Highly proficient in custom configuration and responsive design.',
+                tags: ['Utility-First', 'Responsive', 'Custom Themes', 'JIT']
+            },
+            'Firebase': {
+                category: 'Infrastructure',
+                desc: 'Implementation of serverless architectures, real-time databases, and cloud authentication systems.',
+                tags: ['Firestore', 'Auth', 'Cloud Functions', 'Hosting']
+            },
+            'TypeScript': {
+                category: 'Language',
+                desc: 'Improving codebase reliability with strict typing, interfaces, and generic patterns for enterprise-level applications.',
+                tags: ['Interfaces', 'Generics', 'Type Safety', 'Enums']
+            },
+            'SQL': {
+                category: 'Database',
+                desc: 'Designing relational schemas, complex queries, and performance optimization for data-heavy platforms.',
+                tags: ['PostgreSQL', 'MySQL', 'Joins', 'Normalization']
+            },
+            'UI/UX Design': {
+                category: 'Creative',
+                desc: 'Bridging the gap between design and code. Focus on accessibility, fluid typography, and emotional design.',
+                tags: ['Figma', 'Prototyping', 'Accessibility', 'Interaction']
+            }
+        };
+
+        let state = {
+            profile: {
+                name: 'Khushi',
+                tagline: 'Full-Stack Developer & UI Enthusiast',
+                bio: 'Creating robust, scalable applications with clean interfaces and optimized performance.',
+                email: 'khushi@portfolio.dev',
+                aboutFull: 'I am a passionate developer who believes that every line of code should serve a purpose. With a background in both engineering and design, I bridge the gap between technical complexity and user simplicity.',
+                skills: ['JavaScript', 'React', 'Node.js', 'Tailwind CSS', 'Firebase', 'TypeScript', 'SQL', 'UI/UX Design']
+            },
+            links: {
+                linkedin: 'https://linkedin.com/in/khushi',
+                github: 'https://github.com/khushi'
+            },
+            projects: [
+                { id: 1, title: 'Quantum CRM', desc: 'Real-time dashboard built with React.', image: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=800' },
+                { id: 2, title: 'Lumina Shop', desc: 'Modern e-commerce architecture.', image: 'https://images.unsplash.com/photo-1557821552-17105176677c?w=800' }
+            ]
+        };
+
+        async function init() {
+            try {
+                if (rawConfig !== '{}') {
+                    const firebaseConfig = JSON.parse(rawConfig);
+                    firebase.initializeApp(firebaseConfig);
+                    const db = firebase.firestore();
+                    const auth = firebase.auth();
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await auth.signInWithCustomToken(__initial_auth_token);
+                    } else {
+                        await auth.signInAnonymously();
+                    }
+                    const doc = await db.collection('artifacts').doc(appId).collection('public').doc('data').collection('v1').doc('state').get();
+                    if (doc.exists) state = doc.data();
+                    db.collection('artifacts').doc(appId).collection('public').doc('data').collection('v1').collection('leads').onSnapshot(snap => {
+                        leads = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        updateLeadsUI();
+                    });
+                }
+                syncInputs();
+                navigateTo('home');
+            } catch (e) {
+                syncInputs();
+                navigateTo('home');
+            }
+        }
+
+        function syncInputs() {
+            if(document.getElementById('brandName')) document.getElementById('brandName').innerText = state.profile.name;
+        }
+
+        // Skill Modal Logic
+        function openSkillModal(skillName) {
+            const data = skillRegistry[skillName];
+            if (!data) return;
+
+            document.getElementById('skill-title').innerText = skillName;
+            document.getElementById('skill-category').innerText = data.category;
+            document.getElementById('skill-desc').innerText = data.desc;
+            document.getElementById('skill-tags').innerHTML = data.tags.map(t => 
+                `<span class="bg-purple-500/10 text-purple-400 border border-purple-500/20 px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider">${t}</span>`
+            ).join('');
+
+            const modal = document.getElementById('skill-modal');
+            modal.classList.remove('hidden');
+            modal.style.display = 'flex';
+        }
+
+        function closeSkillModal(e) {
+            document.getElementById('skill-modal').classList.add('hidden');
+            document.getElementById('skill-modal').style.display = 'none';
+        }
+
+        function navigateTo(pageId) {
+            const shell = document.getElementById('app-shell');
+            document.querySelectorAll('.nav-link').forEach(l => l.classList.toggle('active', l.dataset.page === pageId));
+
+            if (pageId === 'home') {
+                shell.innerHTML = `
+                    <section class="max-w-7xl mx-auto px-6 py-20 page-transition">
+                        <div class="max-w-3xl">
+                            <h1 class="text-6xl md:text-8xl font-black mb-8 leading-tight">
+                                <span contenteditable="${isEditMode}" onblur="updateState('profile', 'tagline', this.innerText)">${state.profile.tagline}</span>
+                            </h1>
+                            <p class="text-xl text-slate-400 mb-10" contenteditable="${isEditMode}" onblur="updateState('profile', 'bio', this.innerText)">${state.profile.bio}</p>
+                            <div class="flex gap-4">
+                                <button onclick="navigateTo('projects')" class="bg-purple-600 px-10 py-4 rounded-2xl font-bold hover:bg-purple-500 transition-all">View Projects</button>
+                                <button onclick="navigateTo('about')" class="glass-panel px-10 py-4 rounded-2xl font-bold hover:bg-white/5 transition-all">Who Am I?</button>
+                            </div>
+                        </div>
+                    </section>
+                `;
+            } else if (pageId === 'about') {
+                shell.innerHTML = `
+                    <section class="max-w-7xl mx-auto px-6 py-20 page-transition">
+                        <div class="grid md:grid-cols-12 gap-16 items-start">
+                            <div class="md:col-span-8">
+                                <h2 class="text-5xl font-black mb-8">About <span class="text-purple-500">Me</span></h2>
+                                <div class="space-y-6 text-xl text-slate-300 leading-relaxed">
+                                    <p contenteditable="${isEditMode}" onblur="updateState('profile', 'aboutFull', this.innerText)">${state.profile.aboutFull}</p>
+                                </div>
+                                <div class="mt-16 grid grid-cols-2 md:grid-cols-3 gap-8">
+                                    <div><h4 class="text-purple-500 font-bold mb-2">Strategy</h4><p class="text-slate-400 text-sm">Planning software architecture that scales for the future.</p></div>
+                                    <div><h4 class="text-purple-500 font-bold mb-2">Development</h4><p class="text-slate-400 text-sm">Writing clean, maintainable, and efficient codebases.</p></div>
+                                    <div><h4 class="text-purple-500 font-bold mb-2">Design</h4><p class="text-slate-400 text-sm">Crafting intuitive interfaces that users actually enjoy.</p></div>
+                                </div>
+                            </div>
+                            <div class="md:col-span-4 space-y-8">
+                                <div class="glass-panel p-8 rounded-3xl border-white/5">
+                                    <h3 class="text-sm font-bold uppercase tracking-widest text-slate-500 mb-6">Technical Arsenal</h3>
+                                    <p class="text-[10px] text-slate-500 mb-4 font-bold uppercase tracking-widest">Click to expand details</p>
+                                    <div class="flex flex-wrap gap-2">
+                                        ${state.profile.skills.map(s => `
+                                            <button onclick="openSkillModal('${s}')" class="skill-badge bg-white/5 border border-white/10 px-4 py-2 rounded-xl text-xs font-bold">
+                                                ${s}
+                                            </button>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                                <div class="glass-panel p-8 rounded-3xl border-purple-500/20 bg-purple-500/5">
+                                    <h3 class="text-sm font-bold uppercase tracking-widest text-purple-400 mb-4">Experience</h3>
+                                    <div class="space-y-4 text-sm">
+                                        <div><p class="font-bold">Senior Web Specialist</p><p class="text-slate-500 text-xs">2021 — Present</p></div>
+                                        <div><p class="font-bold">UI Engineer</p><p class="text-slate-500 text-xs">2019 — 2021</p></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                `;
+            } else if (pageId === 'projects') {
+                shell.innerHTML = `
+                    <section class="max-w-7xl mx-auto px-6 py-20 page-transition">
+                        <h2 class="text-4xl font-bold mb-16">Selected <span class="text-purple-500">Works</span></h2>
+                        <div class="grid md:grid-cols-2 gap-12">
+                            ${state.projects.map(p => `
+                                <div class="group relative">
+                                    <div class="glass-panel aspect-video rounded-3xl overflow-hidden mb-6">
+                                        <img src="${p.image}" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-all">
+                                        ${isEditMode ? `<button onclick="deleteProject(${p.id})" class="absolute top-4 right-4 bg-red-600 px-3 py-1 rounded text-[10px] font-bold">Remove</button>` : ''}
+                                    </div>
+                                    <h3 class="text-2xl font-bold mb-2" contenteditable="${isEditMode}" onblur="updateProj(${p.id}, 'title', this.innerText)">${p.title}</h3>
+                                    <p class="text-slate-400" contenteditable="${isEditMode}" onblur="updateProj(${p.id}, 'desc', this.innerText)">${p.desc}</p>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </section>
+                `;
+            } else if (pageId === 'contact') {
+                shell.innerHTML = `
+                    <section class="max-w-6xl mx-auto px-6 py-20 page-transition">
+                        <div class="grid md:grid-cols-2 gap-16">
+                            <div class="glass-panel p-10 rounded-[2.5rem] border-purple-500/20">
+                                <h2 class="text-3xl font-bold mb-6">Recruiter Portal</h2>
+                                <form onsubmit="handleLeadSubmit(event)" class="space-y-4">
+                                    <input type="text" id="l-name" placeholder="Full Name" required class="w-full bg-white/5 border border-white/10 p-4 rounded-xl outline-none focus:border-purple-500">
+                                    <input type="email" id="l-email" placeholder="Business Email" required class="w-full bg-white/5 border border-white/10 p-4 rounded-xl outline-none focus:border-purple-500">
+                                    <input type="tel" id="l-phone" placeholder="Phone / Mobile" required class="w-full bg-white/5 border border-white/10 p-4 rounded-xl outline-none focus:border-purple-500">
+                                    <button id="l-btn" type="submit" class="w-full bg-purple-600 py-4 rounded-xl font-bold shadow-xl shadow-purple-600/20">Send Contact Details</button>
+                                </form>
+                                <div id="l-success" class="hidden mt-6 text-center text-green-400 font-bold bg-green-400/10 p-4 rounded-xl border border-green-400/20">✓ Details shared successfully. Thank you!</div>
+                            </div>
+                            <div class="space-y-4">
+                                <h2 class="text-3xl font-bold mb-4">Direct <span class="text-purple-500">Links</span></h2>
+                                <a href="${state.links.linkedin}" class="block glass-panel p-6 rounded-2xl">LinkedIn Profile ↗</a>
+                                <a href="${state.links.github}" class="block glass-panel p-6 rounded-2xl">GitHub Repos ↗</a>
+                            </div>
+                        </div>
+                    </section>
+                `;
+            }
+        }
+
+        async function handleLeadSubmit(e) {
+            e.preventDefault();
+            const lead = { name: document.getElementById('l-name').value, email: document.getElementById('l-email').value, phone: document.getElementById('l-phone').value, at: Date.now() };
+            if (typeof firebase !== 'undefined' && firebase.apps.length) {
+                await firebase.firestore().collection('artifacts').doc(appId).collection('public').doc('data').collection('v1').collection('leads').add(lead);
+            }
+            document.getElementById('l-success').classList.remove('hidden');
+            e.target.reset();
+        }
+
+        function openPINModal() { document.getElementById('pin-modal').classList.remove('hidden'); }
+        function closePINModal() { document.getElementById('pin-modal').classList.add('hidden'); }
+        function validatePIN() {
+            if (document.getElementById('pin-field').value === '1234') {
+                isEditMode = true;
+                document.body.classList.replace('edit-inactive', 'edit-active');
+                document.getElementById('admin-toolbar').classList.remove('hidden');
+                closePINModal();
+                navigateTo(document.querySelector('.nav-link.active')?.dataset.page || 'home');
+            }
+        }
+
+        function disableAdmin() {
+            isEditMode = false;
+            document.body.classList.replace('edit-active', 'edit-inactive');
+            document.getElementById('admin-toolbar').classList.add('hidden');
+            navigateTo('home');
+        }
+
+        function updateState(cat, key, val) { state[cat][key] = val; }
+        function updateProj(id, key, val) { const p = state.projects.find(x => x.id === id); if (p) p[key] = val; }
+
+        async function saveToCloud() {
+            if (typeof firebase !== 'undefined' && firebase.apps.length) {
+                await firebase.firestore().collection('artifacts').doc(appId).collection('public').doc('data').collection('v1').doc('state').set(state);
+            }
+        }
+
+        function toggleLeads() { document.getElementById('leads-drawer').classList.toggle('open'); }
+        function toggleSettings() { document.getElementById('settings-drawer').classList.toggle('open'); }
+        function updateLeadsUI() { /* Update logic */ }
+
+        init();
+    </script>
+</body>
+</html>
